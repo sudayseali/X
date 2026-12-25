@@ -96,21 +96,23 @@ fun FeaturedDuaCard(
                     )
                 }
 
-                FilledIconButton(
-                    onClick = {
-                        onSpeakClick()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (isCurrentPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                        contentColor = if (isCurrentPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(
-                        imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
-                        contentDescription = if (isCurrentPlaying) "Jooji codka" else "Ku dhawaaq",
-                        modifier = Modifier.size(18.dp)
-                    )
+                if (dua.hasRecordedAudio) {
+                    FilledIconButton(
+                        onClick = {
+                            onSpeakClick()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (isCurrentPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            contentColor = if (isCurrentPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                            contentDescription = if (isCurrentPlaying) "Jooji codka" else "Dhageyso MP3",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -162,8 +164,8 @@ fun FeaturedDuaCard(
 @Composable
 fun XisnulMuslimApp(
     viewModel: DuaViewModel,
-    onPlayDua: (Dua, Boolean) -> Unit,
-    onStopSpeak: () -> Unit
+    onPlayDua: (Dua) -> Unit,
+    onStopAudio: () -> Unit
 ) {
     val context = LocalContext.current
     val filteredDuas by viewModel.filteredDuas.collectAsState()
@@ -182,9 +184,9 @@ fun XisnulMuslimApp(
 
     val toggleSpeak: (Dua) -> Unit = { dua ->
         if (isAudioPlaying && currentlyPlayingDuaId == dua.id) {
-            onStopSpeak()
-        } else {
-            onPlayDua(dua, true)
+            onStopAudio()
+        } else if (dua.hasRecordedAudio) {
+            onPlayDua(dua)
         }
     }
 
@@ -319,20 +321,20 @@ fun XisnulMuslimApp(
                     arabicFontSize = arabicSize,
                     somaliFontSize = somaliSize,
                     onBack = {
-                        onStopSpeak()
+                        onStopAudio()
                         viewModel.currentDuaId.value = null
                     },
                     onFavoriteClick = { viewModel.toggleFavorite(dua.id) },
                     onIncrementCounter = { viewModel.decrementCounter(dua.id, dua.defaultRepetitions) },
                     onResetCounter = { viewModel.resetCounter(dua.id) },
-                    onPlayDua = { targetDua, isAr ->
-                        onPlayDua(targetDua, isAr)
+                    onPlayDua = { targetDua ->
+                        onPlayDua(targetDua)
                     },
                     isAudioPlaying = isAudioPlaying && (currentlyPlayingDuaId == dua.id),
                     speechRate = speechRate,
                     onSpeedChange = { rate -> viewModel.speechRate.value = rate },
-                    onStopSpeak = {
-                        onStopSpeak()
+                    onStopAudio = {
+                        onStopAudio()
                     }
                 )
             }
@@ -800,18 +802,20 @@ fun DuaItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        onSpeakClick()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("play_audio_btn_${dua.id}")
-                ) {
-                    Icon(
-                        imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
-                        contentDescription = if (isCurrentPlaying) "Jooji codka" else "Ku dhawaaq",
-                        tint = if (isCurrentPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                    )
+                if (dua.hasRecordedAudio) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onSpeakClick()
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("play_audio_btn_${dua.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                            contentDescription = if (isCurrentPlaying) "Jooji codka" else "Dhageyso MP3",
+                            tint = if (isCurrentPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        )
+                    }
                 }
 
                 IconButton(
@@ -1293,11 +1297,11 @@ fun DuaDetailScreen(
     onFavoriteClick: () -> Unit,
     onIncrementCounter: () -> Unit,
     onResetCounter: () -> Unit,
-    onPlayDua: (Dua, Boolean) -> Unit,
+    onPlayDua: (Dua) -> Unit,
     isAudioPlaying: Boolean,
     speechRate: Float,
     onSpeedChange: (Float) -> Unit,
-    onStopSpeak: () -> Unit
+    onStopAudio: () -> Unit
 ) {
     BackHandler { onBack() }
 
@@ -1473,18 +1477,20 @@ fun DuaDetailScreen(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         )
 
-                        // Arabic Audio Button (toggles Play/Stop; MP3 if available, TTS fallback otherwise)
-                        IconButton(
-                            onClick = {
-                                if (isAudioPlaying) onStopSpeak() else onPlayDua(dua, true)
-                            },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                imageVector = if (isAudioPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
-                                contentDescription = if (isAudioPlaying) "Jooji codka" else "Ku dhawaaq Carabiga",
-                                tint = if (isAudioPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                            )
+                        // Arabic MP3 Audio Button (shown only when a verified MP3 exists)
+                        if (dua.hasRecordedAudio) {
+                            IconButton(
+                                onClick = {
+                                    if (isAudioPlaying) onStopAudio() else onPlayDua(dua)
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (isAudioPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                                    contentDescription = if (isAudioPlaying) "Jooji codka" else "Dhageyso MP3",
+                                    tint = if (isAudioPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
 
@@ -1526,20 +1532,6 @@ fun DuaDetailScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         )
-
-                        // Translation TTS Button (toggles Play/Stop)
-                        IconButton(
-                            onClick = {
-                                if (isAudioPlaying) onStopSpeak() else onPlayDua(dua, false)
-                            },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                imageVector = if (isAudioPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
-                                contentDescription = if (isAudioPlaying) "Jooji codka" else "Ku dhawaaq turjumaadda",
-                                tint = if (isAudioPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1569,93 +1561,88 @@ fun DuaDetailScreen(
                 }
             }
 
-            // Audio Controls & Speed Customization Dashboard
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp)
+            // Audio Controls & Speed Customization Dashboard (only shown for verified MP3 duas)
+            if (dua.hasRecordedAudio) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 ) {
-                    // Header of Audio controls
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp)
                     ) {
+                        // Header of Audio controls
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VolumeUp,
-                                contentDescription = "Maqalka iyo Codka",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "MAQALKA & CODKA",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VolumeUp,
+                                    contentDescription = "Maqalka iyo Codka",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Text(
-                                    text = if (dua.hasRecordedAudio) "Cod dhab ah (MP3)" else "Codka Aaladda (TTS)",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                )
+                                Column {
+                                    Text(
+                                        text = "MAQALKA & CODKA",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Cod dhab ah (MP3)",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    )
+                                }
+                            }
+
+                            // Live Equalizer Visualizer when playing
+                            if (isAudioPlaying) {
+                                EqualizerWaveform()
                             }
                         }
 
-                        // Live Equalizer Visualizer when speaking
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Audio Controls Action (Play MP3 or Stop)
                         if (isAudioPlaying) {
-                            EqualizerWaveform()
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Audio Controls Actions (Play or Stop)
-                    if (isAudioPlaying) {
-                        // High prominence stop button when speaking
-                        Button(
-                            onClick = onStopSpeak,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.9f),
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = "Jooji Codka",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Jooji Codka (Stop Audio)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    } else {
-                        // Two options: play arabic or play somali
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
                             Button(
-                                onClick = { onPlayDua(dua, true) },
-                                modifier = Modifier.weight(1f).testTag("play_arabic_btn"),
+                                onClick = onStopAudio,
+                                modifier = Modifier.fillMaxWidth().testTag("stop_audio_btn"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.9f),
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = "Jooji Codka",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Jooji Codka",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = { onPlayDua(dua) },
+                                modifier = Modifier.fillMaxWidth().testTag("play_arabic_btn"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1664,92 +1651,71 @@ fun DuaDetailScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = "Carabi",
-                                    modifier = Modifier.size(16.dp)
+                                    contentDescription = "Dhageyso Codka",
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (dua.hasRecordedAudio) "Carabi (MP3)" else "Carabi",
-                                    fontSize = 13.sp,
+                                    text = "Dhageyso Codka (MP3)",
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-
-                            OutlinedButton(
-                                onClick = { onPlayDua(dua, false) },
-                                modifier = Modifier.weight(1f).testTag("play_translation_btn"),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.PlayArrow,
-                                    contentDescription = "Turjumaad",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (dua.id >= 1000) "English" else "Soomaali",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    // Speech Rate Customizer Control (Speed)
-                    Text(
-                        text = "Xawaaraha Hadalka (Speech Rate)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val speeds = listOf(
-                            0.75f to "0.75x (Aayar)",
-                            1.00f to "1.00x (Caadi)",
-                            1.25f to "1.25x (Degdeg)"
+                        // Playback Speed Control
+                        Text(
+                            text = "Xawaaraha Codka",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                         )
 
-                        speeds.forEach { (rate, label) ->
-                            val isSelected = speechRate == rate
-                            val containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-                            }
-                            val contentColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(containerColor)
-                                    .clickable { onSpeedChange(rate) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = contentColor
-                                )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val speeds = listOf(
+                                0.75f to "0.75x (Aayar)",
+                                1.00f to "1.00x (Caadi)",
+                                1.25f to "1.25x (Degdeg)"
+                            )
+
+                            speeds.forEach { (rate, label) ->
+                                val isSelected = speechRate == rate
+                                val containerColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                                }
+                                val contentColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(containerColor)
+                                        .clickable { onSpeedChange(rate) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = contentColor
+                                    )
+                                }
                             }
                         }
                     }

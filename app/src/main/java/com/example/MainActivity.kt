@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,14 +21,9 @@ import com.example.ui.XisnulMuslimApp
 import com.example.ui.theme.XisnulMuslimTheme
 import com.example.viewmodel.DuaViewModel
 import com.example.viewmodel.DuaViewModelFactory
-import java.util.*
 
-class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private var tts: TextToSpeech? = null
-    private var isTtsReady = false
+class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
-    private var activeTtsDua: Dua? = null
-    private var activeTtsIsArabic: Boolean = true
     private var lastAppliedSpeed: Float = 1.0f
     private lateinit var viewModel: DuaViewModel
 
@@ -37,7 +31,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Load bundled Hisnul Muslim chapters, duas, and 233 MP3 mappings before initializing UI
+        // Load bundled Hisnul Muslim chapters, duas, and verified MP3 mappings before initializing UI
         DuaData.ensureLoaded(this)
 
         // Setup Local Database and Repositories
@@ -53,9 +47,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         // Handle notification deep links on launch
         handleIntent(intent)
 
-        // Setup TextToSpeech (TTS) as fallback for Somali translations and duas without MP3 recordings
-        tts = TextToSpeech(this, this)
-
         setContent {
             val selectedTheme by viewModel.selectedTheme.collectAsState()
             val speechRate by viewModel.speechRate.collectAsState()
@@ -68,61 +59,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             XisnulMuslimTheme(themeName = selectedTheme) {
                 XisnulMuslimApp(
                     viewModel = viewModel,
-                    onPlayDua = { dua, isArabic ->
-                        playDuaAudio(dua, isArabic, speechRate)
+                    onPlayDua = { dua ->
+                        playDuaAudio(dua, speechRate)
                     },
-                    onStopSpeak = { stopAllAudio() }
+                    onStopAudio = { stopAllAudio() }
                 )
             }
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            isTtsReady = true
-            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    runOnUiThread {
-                        viewModel.isAudioPlaying.value = true
-                    }
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread {
-                        if (utteranceId == "XISNUL_MUSLIM_SPEECH") {
-                            activeTtsDua = null
-                            viewModel.isAudioPlaying.value = false
-                            viewModel.currentlyPlayingDuaId.value = null
-                        }
-                    }
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread {
-                        activeTtsDua = null
-                        viewModel.isAudioPlaying.value = false
-                        viewModel.currentlyPlayingDuaId.value = null
-                    }
-                }
-            })
-        } else {
-            Toast.makeText(this, "Aaladda codka lama bilaabi karin.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun playDuaAudio(dua: Dua, isArabic: Boolean, rate: Float) {
+    private fun playDuaAudio(dua: Dua, rate: Float) {
         val audioFile = dua.audioFile
-        if (isArabic && !audioFile.isNullOrBlank()) {
-            playAssetMp3(dua, audioFile, rate)
-        } else {
-            val textToSpeak = if (isArabic) dua.arabic else dua.somali
-            speakWithTts(dua, textToSpeak, isArabic, rate)
+        if (audioFile.isNullOrBlank()) {
+            stopAllAudio()
+            return
         }
+        playAssetMp3(dua, audioFile, rate)
     }
 
     private fun playAssetMp3(dua: Dua, audioFile: String, rate: Float) {
         stopAllAudio()
+        lastAppliedSpeed = rate
         viewModel.currentlyPlayingDuaId.value = dua.id
         try {
             val afd = assets.openFd("audio/$audioFile")
@@ -153,8 +110,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     releaseMediaPlayer()
                     viewModel.isAudioPlaying.value = false
                     viewModel.currentlyPlayingDuaId.value = null
-                    // Graceful fallback to TTS if MP3 fails for any reason
-                    speakWithTts(dua, dua.arabic, true, rate)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Codkan MP3 lama shidi karin.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     true
                 }
                 prepareAsync()
@@ -164,28 +124,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             releaseMediaPlayer()
             viewModel.isAudioPlaying.value = false
             viewModel.currentlyPlayingDuaId.value = null
-            speakWithTts(dua, dua.arabic, true, rate)
+            Toast.makeText(this, "Codkan MP3 lama helin.", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun applyPlaybackSpeed(rate: Float) {
         if (rate == lastAppliedSpeed) return
         lastAppliedSpeed = rate
-        val player = mediaPlayer
-        if (player != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                runCatching {
-                    if (player.isPlaying) {
-                        player.playbackParams = player.playbackParams.setSpeed(rate)
-                    }
+        val player = mediaPlayer ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching {
+                if (player.isPlaying) {
+                    player.playbackParams = player.playbackParams.setSpeed(rate)
                 }
             }
-            return
-        }
-        val ttsDua = activeTtsDua
-        if (ttsDua != null && viewModel.isAudioPlaying.value && isTtsReady) {
-            val text = if (activeTtsIsArabic) ttsDua.arabic else ttsDua.somali
-            speakWithTts(ttsDua, text, activeTtsIsArabic, rate)
         }
     }
 
@@ -201,57 +153,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         mediaPlayer = null
     }
 
-    private fun speakWithTts(dua: Dua, text: String, isArabic: Boolean, rate: Float) {
-        releaseMediaPlayer()
-        val ttsEngine = tts ?: return
-        if (!isTtsReady) {
-            Toast.makeText(this, "Aaladda codka wali ma diyaarsana.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        lastAppliedSpeed = rate
-        ttsEngine.setSpeechRate(rate)
-
-        val result = if (isArabic) {
-            ttsEngine.setLanguage(Locale("ar"))
-        } else {
-            // For appended Hisnul Muslim entries (id >= 1000), translation is English
-            val translationLocale = if (dua.id >= 1000) Locale.ENGLISH else Locale.getDefault()
-            ttsEngine.setLanguage(translationLocale)
-        }
-
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            activeTtsDua = null
-            viewModel.isAudioPlaying.value = false
-            viewModel.currentlyPlayingDuaId.value = null
-            Toast.makeText(
-                this,
-                "Luuqaddan laguma taageerayo talofoonkaaga.",
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            val cleanText = text.replace("(ثلاثاً)", "")
-                .replace("(ثَلَاثاً)", "")
-                .replace("(ثلاثا)", "")
-                .replace("(سَبْعَ مَرَّاتٍ)", "")
-                .replace("(مِائَةَ مَرَّةٍ)", "")
-                .replace("[مِئَةَ مَرَّةٍ]", "")
-                .replace("...", "")
-
-            activeTtsDua = dua
-            activeTtsIsArabic = isArabic
-            viewModel.currentlyPlayingDuaId.value = dua.id
-            val speakResult = ttsEngine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "XISNUL_MUSLIM_SPEECH")
-            if (speakResult == TextToSpeech.SUCCESS) {
-                viewModel.isAudioPlaying.value = true
-            }
-        }
-    }
-
     private fun stopAllAudio() {
         releaseMediaPlayer()
-        activeTtsDua = null
-        tts?.stop()
         viewModel.isAudioPlaying.value = false
         viewModel.currentlyPlayingDuaId.value = null
     }
@@ -277,10 +180,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         releaseMediaPlayer()
-        tts?.let {
-            it.stop()
-            it.shutdown()
-        }
         super.onDestroy()
     }
 }

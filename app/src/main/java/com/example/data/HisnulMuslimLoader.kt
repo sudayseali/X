@@ -88,7 +88,7 @@ object HisnulMuslimLoader {
                 val isRoosterDua = existing.id == 89 && match.id == 228
                 val isMuslimSneezeReply = existing.id == 46 && match.id == 189
                 val syncedArabic = when {
-                    isRoosterDua -> existing.arabic // Keep concise supplication for rooster crowing (TTS)
+                    isRoosterDua -> existing.arabic // Keep concise supplication for rooster crowing (no MP3)
                     match.arabic.isNotBlank() -> match.arabic // Match displayed Arabic verbatim to MP3 audio
                     else -> existing.arabic
                 }
