@@ -1,0 +1,6 @@
+{
+  "name": "Xisnul Muslim",
+  "description": "Appkan waa Xisnul Muslim oo ku qoran afka Soomaaliga iyo Carabiga, oo ka kooban 132 duco iyo adkaar oo muhiim ah, oo leh qoraal cad, raadin, calaamadaynta ducada aad jeceshahay, iyo xisaabiyaha tirada ku celiska.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
