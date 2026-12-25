@@ -100,15 +100,15 @@ fun FeaturedDuaCard(
                     onClick = {
                         onSpeakClick()
                     },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = if (isCurrentPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                         contentColor = if (isCurrentPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                     )
                 ) {
                     Icon(
-                        imageVector = if (isCurrentPlaying) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
-                        contentDescription = "Ku dhawaaq",
+                        imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isCurrentPlaying) "Jooji codka" else "Ku dhawaaq",
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -121,7 +121,7 @@ fun FeaturedDuaCard(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Marka hurdada laga soo kaco",
+                text = if (dua.id == 1) "Marka hurdada laga soo kaco" else (dua.subtitle ?: dua.category),
                 color = subTextColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -805,12 +805,12 @@ fun DuaItemCard(
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         onSpeakClick()
                     },
-                    modifier = Modifier.size(36.dp).testTag("play_audio_btn_${dua.id}")
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("play_audio_btn_${dua.id}")
                 ) {
                     Icon(
-                        imageVector = if (isCurrentPlaying) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
-                        contentDescription = "Ku dhawaaq",
-                        tint = if (isCurrentPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        imageVector = if (isCurrentPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isCurrentPlaying) "Jooji codka" else "Ku dhawaaq",
+                        tint = if (isCurrentPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     )
                 }
 
@@ -819,7 +819,7 @@ fun DuaItemCard(
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         onFavoriteClick()
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -1330,7 +1330,22 @@ fun DuaDetailScreen(
                     // Copy action
                     IconButton(onClick = {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        val fullText = "${dua.title}\n\n${dua.arabic}\n\n${dua.somali}"
+                        val translationLabel = if (dua.id >= 1000) "English" else "Soomaali"
+                        val fullText = buildString {
+                            append(dua.title)
+                            append("\n\nCarabi:\n")
+                            append(dua.arabic)
+                            append("\n\n$translationLabel:\n")
+                            append(dua.somali)
+                            if (dua.id < 1000 && !dua.english.isNullOrBlank()) {
+                                append("\n\nEnglish:\n")
+                                append(dua.english)
+                            }
+                            if (!dua.reference.isNullOrBlank()) {
+                                append("\n\nTixraac: ")
+                                append(dua.reference)
+                            }
+                        }
                         clipboard.setText(AnnotatedString(fullText))
                         android.widget.Toast.makeText(context, "Waa la koobiyeeyay ducada!", android.widget.Toast.LENGTH_SHORT).show()
                     }) {
@@ -1339,13 +1354,30 @@ fun DuaDetailScreen(
 
                     // Share action
                     IconButton(onClick = {
+                        val translationLabel = if (dua.id >= 1000) "English" else "Soomaali"
+                        val shareBody = buildString {
+                            append(dua.title)
+                            append("\n\nCarabi:\n")
+                            append(dua.arabic)
+                            append("\n\n$translationLabel:\n")
+                            append(dua.somali)
+                            if (dua.id < 1000 && !dua.english.isNullOrBlank()) {
+                                append("\n\nEnglish:\n")
+                                append(dua.english)
+                            }
+                            if (!dua.reference.isNullOrBlank()) {
+                                append("\n\nTixraac: ")
+                                append(dua.reference)
+                            }
+                            append("\n\n- Xisnul Muslim App")
+                        }
                         val shareIntent = Intent().apply {
                             action = Intent.ACTION_SEND
                             putExtra(Intent.EXTRA_SUBJECT, dua.title)
-                            putExtra(Intent.EXTRA_TEXT, "${dua.title}\n\nCarabi:\n${dua.arabic}\n\nSoomaali:\n${dua.somali}\n\n- Xisnul Muslim App")
+                            putExtra(Intent.EXTRA_TEXT, shareBody)
                             type = "text/plain"
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, "Ku darso duco"))
+                        context.startActivity(Intent.createChooser(shareIntent, "La wadaag ducada"))
                     }) {
                         Icon(imageVector = Icons.Outlined.Share, contentDescription = "La wadaag")
                     }
@@ -1441,15 +1473,17 @@ fun DuaDetailScreen(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         )
 
-                        // Arabic Audio Button (MP3 if available, TTS fallback otherwise)
+                        // Arabic Audio Button (toggles Play/Stop; MP3 if available, TTS fallback otherwise)
                         IconButton(
-                            onClick = { onPlayDua(dua, true) },
+                            onClick = {
+                                if (isAudioPlaying) onStopSpeak() else onPlayDua(dua, true)
+                            },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(
-                                imageVector = if (isAudioPlaying) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
-                                contentDescription = "Ku dhawaaq Carabiga",
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = if (isAudioPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                                contentDescription = if (isAudioPlaying) "Jooji codka" else "Ku dhawaaq Carabiga",
+                                tint = if (isAudioPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -1493,15 +1527,17 @@ fun DuaDetailScreen(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         )
 
-                        // Translation TTS Button
+                        // Translation TTS Button (toggles Play/Stop)
                         IconButton(
-                            onClick = { onPlayDua(dua, false) },
+                            onClick = {
+                                if (isAudioPlaying) onStopSpeak() else onPlayDua(dua, false)
+                            },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.VolumeUp,
-                                contentDescription = "Ku dhawaaq turjumaadda",
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = if (isAudioPlaying) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+                                contentDescription = if (isAudioPlaying) "Jooji codka" else "Ku dhawaaq turjumaadda",
+                                tint = if (isAudioPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
                         }
                     }

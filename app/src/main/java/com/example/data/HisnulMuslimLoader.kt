@@ -85,16 +85,31 @@ object HisnulMuslimLoader {
             val match = if (hid != null) csvById[hid] else null
             if (match != null) {
                 coveredHisnulIds.add(match.id)
+                val isRoosterDua = existing.id == 89 && match.id == 228
+                val isMuslimSneezeReply = existing.id == 46 && match.id == 189
+                val syncedArabic = when {
+                    isRoosterDua -> existing.arabic // Keep concise supplication for rooster crowing (TTS)
+                    match.arabic.isNotBlank() -> match.arabic // Match displayed Arabic verbatim to MP3 audio
+                    else -> existing.arabic
+                }
+                val syncedReference = when {
+                    isMuslimSneezeReply -> "Al-Bukhârî [6224]"
+                    else -> match.reference.takeIf { it.isNotBlank() }
+                }
+                val syncedEnglish = when {
+                    isRoosterDua -> "O Allah, I ask You from Your bounty."
+                    else -> match.english.takeIf { it.isNotBlank() }
+                }
                 merged.add(
                     existing.copy(
-                        // Fix known small typos from legacy entries while keeping Somali text untouched
-                        arabic = if (existing.id == 50 || existing.id == 52) match.arabic else existing.arabic,
-                        audioFile = match.audio,
-                        reference = match.reference.takeIf { it.isNotBlank() },
-                        english = match.english.takeIf { it.isNotBlank() },
+                        arabic = syncedArabic,
+                        defaultRepetitions = if (match.defaultRepetitions > 0) match.defaultRepetitions else existing.defaultRepetitions,
+                        audioFile = if (isRoosterDua) null else match.audio,
+                        reference = syncedReference,
+                        english = syncedEnglish,
                         hisnulId = match.id,
                         groupId = match.groupId,
-                        subtitle = match.subtitle.takeIf { it.isNotBlank() }
+                        subtitle = if (isMuslimSneezeReply) "Jawaabta hindhisada Muslimka" else match.subtitle.takeIf { it.isNotBlank() }
                     )
                 )
             } else {
@@ -124,10 +139,13 @@ object HisnulMuslimLoader {
             )
         }
 
+        // Exact count of cards in merged list that have verified recorded MP3 audio
+        val actualAudioCardCount = merged.count { it.hasRecordedAudio }
+
         return LoadedCatalog(
             duas = merged,
             groups = groups,
-            recordedAudioCount = recordedAudioCount
+            recordedAudioCount = actualAudioCardCount
         )
     }
 }

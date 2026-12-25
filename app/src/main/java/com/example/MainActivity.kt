@@ -28,6 +28,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
     private var mediaPlayer: MediaPlayer? = null
+    private var activeTtsDua: Dua? = null
+    private var activeTtsIsArabic: Boolean = true
+    private var lastAppliedSpeed: Float = 1.0f
     private lateinit var viewModel: DuaViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,14 +89,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 override fun onDone(utteranceId: String?) {
                     runOnUiThread {
-                        viewModel.isAudioPlaying.value = false
-                        viewModel.currentlyPlayingDuaId.value = null
+                        if (utteranceId == "XISNUL_MUSLIM_SPEECH") {
+                            activeTtsDua = null
+                            viewModel.isAudioPlaying.value = false
+                            viewModel.currentlyPlayingDuaId.value = null
+                        }
                     }
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     runOnUiThread {
+                        activeTtsDua = null
                         viewModel.isAudioPlaying.value = false
                         viewModel.currentlyPlayingDuaId.value = null
                     }
@@ -110,7 +117,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             playAssetMp3(dua, audioFile, rate)
         } else {
             val textToSpeak = if (isArabic) dua.arabic else dua.somali
-            speakWithTts(dua.id, textToSpeak, isArabic, rate)
+            speakWithTts(dua, textToSpeak, isArabic, rate)
         }
     }
 
@@ -147,7 +154,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     viewModel.isAudioPlaying.value = false
                     viewModel.currentlyPlayingDuaId.value = null
                     // Graceful fallback to TTS if MP3 fails for any reason
-                    speakWithTts(dua.id, dua.arabic, true, rate)
+                    speakWithTts(dua, dua.arabic, true, rate)
                     true
                 }
                 prepareAsync()
@@ -157,18 +164,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             releaseMediaPlayer()
             viewModel.isAudioPlaying.value = false
             viewModel.currentlyPlayingDuaId.value = null
-            speakWithTts(dua.id, dua.arabic, true, rate)
+            speakWithTts(dua, dua.arabic, true, rate)
         }
     }
 
     private fun applyPlaybackSpeed(rate: Float) {
-        val player = mediaPlayer ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
-                if (player.isPlaying) {
-                    player.playbackParams = player.playbackParams.setSpeed(rate)
+        if (rate == lastAppliedSpeed) return
+        lastAppliedSpeed = rate
+        val player = mediaPlayer
+        if (player != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                runCatching {
+                    if (player.isPlaying) {
+                        player.playbackParams = player.playbackParams.setSpeed(rate)
+                    }
                 }
             }
+            return
+        }
+        val ttsDua = activeTtsDua
+        if (ttsDua != null && viewModel.isAudioPlaying.value && isTtsReady) {
+            val text = if (activeTtsIsArabic) ttsDua.arabic else ttsDua.somali
+            speakWithTts(ttsDua, text, activeTtsIsArabic, rate)
         }
     }
 
@@ -184,7 +201,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         mediaPlayer = null
     }
 
-    private fun speakWithTts(duaId: Int, text: String, isArabic: Boolean, rate: Float) {
+    private fun speakWithTts(dua: Dua, text: String, isArabic: Boolean, rate: Float) {
         releaseMediaPlayer()
         val ttsEngine = tts ?: return
         if (!isTtsReady) {
@@ -192,15 +209,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
 
+        lastAppliedSpeed = rate
         ttsEngine.setSpeechRate(rate)
 
         val result = if (isArabic) {
             ttsEngine.setLanguage(Locale("ar"))
         } else {
-            ttsEngine.setLanguage(Locale.getDefault())
+            // For appended Hisnul Muslim entries (id >= 1000), translation is English
+            val translationLocale = if (dua.id >= 1000) Locale.ENGLISH else Locale.getDefault()
+            ttsEngine.setLanguage(translationLocale)
         }
 
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            activeTtsDua = null
             viewModel.isAudioPlaying.value = false
             viewModel.currentlyPlayingDuaId.value = null
             Toast.makeText(
@@ -211,11 +232,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         } else {
             val cleanText = text.replace("(ثلاثاً)", "")
                 .replace("(ثَلَاثاً)", "")
+                .replace("(ثلاثا)", "")
                 .replace("(سَبْعَ مَرَّاتٍ)", "")
                 .replace("(مِائَةَ مَرَّةٍ)", "")
+                .replace("[مِئَةَ مَرَّةٍ]", "")
                 .replace("...", "")
 
-            viewModel.currentlyPlayingDuaId.value = duaId
+            activeTtsDua = dua
+            activeTtsIsArabic = isArabic
+            viewModel.currentlyPlayingDuaId.value = dua.id
             val speakResult = ttsEngine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "XISNUL_MUSLIM_SPEECH")
             if (speakResult == TextToSpeech.SUCCESS) {
                 viewModel.isAudioPlaying.value = true
@@ -225,6 +250,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun stopAllAudio() {
         releaseMediaPlayer()
+        activeTtsDua = null
         tts?.stop()
         viewModel.isAudioPlaying.value = false
         viewModel.currentlyPlayingDuaId.value = null
